@@ -5,6 +5,14 @@ and raw material quantities (cement, sand, aggregate) for structural elements.
 """
 
 from dataclasses import dataclass
+from math import isfinite
+
+
+MIX_RATIOS = {"M15": (1, 2, 4), "M20": (1, 1.5, 3), "M25": (1, 1, 2)}
+DRY_VOLUME_FACTOR = 1.54
+CEMENT_DENSITY_KG_M3 = 1440
+BAG_MASS_KG = 50
+
 
 @dataclass
 class MaterialResult:
@@ -23,65 +31,55 @@ def get_valid_input(prompt: str) -> float:
     while True:
         try:
             value = float(input(prompt))
-            if value <= 0:
-                raise ValueError("Value must be greater than zero.")
+        except ValueError:
+            print("❌ Error: Invalid input. Please enter a valid number.")
+            continue
+        if isfinite(value) and value > 0:
             return value
-        except ValueError as e:
-            if "must be greater than zero" in str(e):
-                print("❌ Error: Please enter a number greater than 0.")
-            else:
-                print("❌ Error: Invalid input. Please enter a valid number.")
+        print("❌ Error: Please enter a finite number greater than 0.")
+
+
+def _rectangular_volume(first: float, second: float, third: float) -> float:
+    if not all(isfinite(value) and value > 0 for value in (first, second, third)):
+        raise ValueError("Dimensions must be finite and positive.")
+    volume = first * second * third
+    if not isfinite(volume) or volume == 0:
+        raise ValueError("Volume is outside the supported numeric range.")
+    return volume
 
 
 def beam_volume(length: float, width: float, depth: float) -> float:
-    if length <= 0 or width <= 0 or depth <= 0:
-        raise ValueError("Dimensions must be positive.")
-    return length * width * depth
+    return _rectangular_volume(length, width, depth)
 
 
 def column_volume(width: float, breadth: float, height: float) -> float:
-    if width <= 0 or breadth <= 0 or height <= 0:
-        raise ValueError("Dimensions must be positive.")
-    return width * breadth * height
+    return _rectangular_volume(width, breadth, height)
 
 
 def slab_volume(length: float, width: float, thickness: float) -> float:
-    if length <= 0 or width <= 0 or thickness <= 0:
-        raise ValueError("Dimensions must be positive.")
-    return length * width * thickness
+    return _rectangular_volume(length, width, thickness)
 
 
 def footing_volume(length: float, width: float, depth: float) -> float:
-    if length <= 0 or width <= 0 or depth <= 0:
-        raise ValueError("Dimensions must be positive.")
-    return length * width * depth
+    return _rectangular_volume(length, width, depth)
 
 
 def calculate_materials(element: str, wet_volume: float, ratio_choice: str) -> MaterialResult:
-    if wet_volume <= 0:
-        raise ValueError("Wet volume must be greater than zero.")
-
-    # Define mix ratios and total parts
-    mix_ratios = {
-        "M15": {"cement": 1, "sand": 2, "aggregate": 4, "total": 7},
-        "M20": {"cement": 1, "sand": 1.5, "aggregate": 3, "total": 5.5},
-        "M25": {"cement": 1, "sand": 1, "aggregate": 2, "total": 4}
-    }
-
-    if ratio_choice not in mix_ratios:
+    if not isfinite(wet_volume) or wet_volume <= 0:
+        raise ValueError("Wet volume must be finite and positive.")
+    if ratio_choice not in MIX_RATIOS:
         raise ValueError("Invalid mix ratio choice.")
 
-    mix = mix_ratios[ratio_choice]
-    
-    # Standard dry volume factor accounting for voids
-    dry_volume = wet_volume * 1.54
-
-    cement_m3 = dry_volume * (mix["cement"] / mix["total"])
-    sand_m3 = dry_volume * (mix["sand"] / mix["total"])
-    aggregate_m3 = dry_volume * (mix["aggregate"] / mix["total"])
-
-    cement_kg = cement_m3 * 1440  # Density of cement = 1440 kg/m3
-    cement_bags = cement_kg / 50  # Standard bag = 50 kg
+    cement, sand, aggregate = MIX_RATIOS[ratio_choice]
+    total = cement + sand + aggregate
+    dry_volume = wet_volume * DRY_VOLUME_FACTOR
+    cement_m3 = dry_volume * (cement / total)
+    sand_m3 = dry_volume * (sand / total)
+    aggregate_m3 = dry_volume * (aggregate / total)
+    cement_kg = cement_m3 * CEMENT_DENSITY_KG_M3
+    if not isfinite(cement_kg):
+        raise ValueError("Material estimate is outside the supported numeric range.")
+    cement_bags = cement_kg / BAG_MASS_KG
 
     return MaterialResult(
         element=element,
@@ -129,34 +127,24 @@ def main():
             print("Exiting application. Goodbye!")
             break
             
-        element_map = {'1': 'Beam', '2': 'Column', '3': 'Slab', '4': 'Isolated Footing'}
-        if choice not in element_map:
+        elements = {
+            "1": ("Beam", beam_volume, ("length", "width", "depth")),
+            "2": ("Column", column_volume, ("width", "breadth", "height")),
+            "3": ("Slab", slab_volume, ("length", "width", "thickness")),
+            "4": ("Isolated Footing", footing_volume, ("length", "width", "depth")),
+        }
+        if choice not in elements:
             print("❌ Invalid choice. Please select between 1 and 5.")
             continue
             
-        element_name = element_map[choice]
-        
+        element_name, volume_function, dimensions = elements[choice]
         print(f"\nEnter dimensions for {element_name}:")
-        if choice == '1':
-            l = get_valid_input("Enter length (m): ")
-            w = get_valid_input("Enter width (m): ")
-            d = get_valid_input("Enter depth (m): ")
-            vol = beam_volume(l, w, d)
-        elif choice == '2':
-            w = get_valid_input("Enter width (m): ")
-            b = get_valid_input("Enter breadth (m): ")
-            h = get_valid_input("Enter height (m): ")
-            vol = column_volume(w, b, h)
-        elif choice == '3':
-            l = get_valid_input("Enter length (m): ")
-            w = get_valid_input("Enter width (m): ")
-            t = get_valid_input("Enter thickness (m): ")
-            vol = slab_volume(l, w, t)
-        elif choice == '4':
-            l = get_valid_input("Enter length (m): ")
-            w = get_valid_input("Enter width (m): ")
-            d = get_valid_input("Enter depth (m): ")
-            vol = footing_volume(l, w, d)
+        values = [get_valid_input(f"Enter {label} (m): ") for label in dimensions]
+        try:
+            vol = volume_function(*values)
+        except ValueError as error:
+            print(f"❌ Calculation Error: {error}")
+            continue
 
         print("\nSelect Concrete Mix Ratio:")
         print("1. M15 (1:2:4) - General use / Footings")
