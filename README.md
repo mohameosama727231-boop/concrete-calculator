@@ -26,3 +26,13 @@ verification are outside the scope of this educational tool.
 Use Python 3.11 or newer. The application and its tests use the standard library.
 Run `python -m unittest discover -v` in the repository root. GitHub Actions runs
 the suite on Python 3.11 and 3.12 for pushes and pull requests.
+
+## Try the slab example
+
+Run `python main.py`. At the prompts enter `3` (Slab), `5`, `4`, `0.15`, then `2` (M20). The report gives 3.0 m³ wet volume, 1.26 m³ sand and 2.52 m³ aggregate. Enter `5` at the next element menu to exit.
+
+The model assumes a solid rectangular element. It omits openings, waste allowances and site-specific material properties. A construction project requires its own specifications and approved mix design.
+
+## Development note
+
+AI assistance was used for validation, regression tests, documentation and the GitHub Actions workflow.
